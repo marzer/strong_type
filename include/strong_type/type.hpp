@@ -57,6 +57,12 @@ struct default_constructible {
     };
 };
 
+struct trivially_constructible {
+    template<typename T>
+    class STRONG_EMPTY_BASES modifier {
+    };
+};
+
 namespace impl {
     template<typename ...>
 using void_t = void;
@@ -64,6 +70,13 @@ using void_t = void;
 template<typename T>
 constexpr bool supports_default_construction(
     const ::strong::default_constructible::modifier<T> *)
+{
+    return true;
+}
+
+template<typename T>
+constexpr bool supports_trivial_construction(
+    const ::strong::trivially_constructible::modifier<T> *)
 {
     return true;
 }
@@ -84,24 +97,130 @@ struct limiter<M, T, U, impl::void_t<decltype(M::template modifier<T>::limit(std
     static constexpr void limit(U& u) { M::template modifier<T>::limit(u);}
 };
 
+// not directly in impl, because ADL on a strong type would then find impl::access()
+namespace type_bases {
+
+struct no_init_;
+struct direct_init_;
+struct list_init_;
+struct limited_init_;
+
+// strong types inherit the constructors that take a tag, and each one deduces Type
+// so that no other argument can convert to a tag
+template <typename Init, typename Type>
+struct tag {};
+
+template <typename Type>
+using no_init = tag<no_init_, Type>;
+template <typename Type>
+using direct_init = tag<direct_init_, Type>;
+template <typename Type>
+using list_init = tag<list_init_, Type>;
+template <typename Type>
+using limited_init = tag<limited_init_, Type>;
+
+template <typename T, typename Strong, typename ... M>
+struct STRONG_EMPTY_BASES uninitialized_base : modifier<M, Strong> ...
+{
+    uninitialized_base() = default;
+
+    template <typename Type>
+    explicit uninitialized_base(no_init<Type>) noexcept
+    {}
+
+    template <typename Type>
+    constexpr explicit uninitialized_base(list_init<Type>)
+        : _val{}
+    {}
+
+    template <typename Type, typename U>
+    constexpr uninitialized_base(list_init<Type>, std::initializer_list<U> us)
+        : _val{us}
+    {}
+
+    template <typename Type, typename ... U>
+    constexpr explicit uninitialized_base(direct_init<Type>, U&& ... u)
+        : _val(std::forward<U>(u)...)
+    {}
+
+    template <typename Type, typename U>
+    constexpr uninitialized_base(limited_init<Type>, U&& u)
+        : _val(static_cast<T>(Type::limit(std::forward<U>(u))))
+    {}
+
+    T _val;
+};
+
+template <typename T, typename Strong, typename ... M>
+struct value_initialized_base : uninitialized_base<T, Strong, M...>
+{
+    using uninitialized_base<T, Strong, M...>::uninitialized_base;
+
+    constexpr value_initialized_base() noexcept(noexcept(T{}))
+        : uninitialized_base<T, Strong, M...>(list_init<Strong>{})
+    {}
+};
+
+// a using declaration would also inherit the trivial default constructor
+template <typename T, typename Strong, typename ... M>
+struct explicitly_initialized_base : uninitialized_base<T, Strong, M...>
+{
+    template <typename Init, typename Type, typename ... U>
+    constexpr explicit explicitly_initialized_base(tag<Init, Type> init, U&& ... u)
+        : uninitialized_base<T, Strong, M...>(init, std::forward<U>(u)...)
+    {}
+};
+
+}
+
+// the impl:: on each call prevents ADL, which would instantiate the template arguments of T
+template <typename Base, typename = void>
+struct has_default_constructible : std::false_type {};
+
+template <typename Base>
+struct has_default_constructible<Base, impl::void_t<decltype(
+    impl::supports_default_construction(static_cast<const Base*>(nullptr)))>>
+    : std::true_type {};
+
+template <typename Base, typename = void>
+struct has_trivially_constructible : std::false_type {};
+
+template <typename Base>
+struct has_trivially_constructible<Base, impl::void_t<decltype(
+    impl::supports_trivial_construction(static_cast<const Base*>(nullptr)))>>
+    : std::true_type {};
+
+// the trait can be wrong for a nested class while the enclosing class is incomplete
+template <typename T, typename Base>
+using use_trivial_construction = std::conditional_t<
+    has_trivially_constructible<Base>::value,
+    std::is_trivially_default_constructible<T>,
+    std::false_type>;
+
+template <typename T, typename Strong, typename ... M>
+using type_base = std::conditional_t<
+    use_trivial_construction<T, type_bases::uninitialized_base<T, Strong, M...>>::value,
+    type_bases::uninitialized_base<T, Strong, M...>,
+    std::conditional_t<
+        has_default_constructible<type_bases::uninitialized_base<T, Strong, M...>>::value,
+        type_bases::value_initialized_base<T, Strong, M...>,
+        type_bases::explicitly_initialized_base<T, Strong, M...>>>;
+
 }
 
 template<typename T, typename Tag, typename ... M>
-class STRONG_EMPTY_BASES type : public modifier<M, type<T, Tag, M...>> ... {
+class STRONG_EMPTY_BASES type : public impl::type_base<T, type<T, Tag, M...>, M...> {
+    using strong_base_ = impl::type_base<T, type, M...>;
 public:
+    using strong_base_::_val;
+
+    // inherits the default constructor, if the base class has one
+    using strong_base_::strong_base_;
+
     template<typename TT = T, typename = std::enable_if_t<std::is_trivially_constructible<TT>{}>>
     explicit type(uninitialized_t)
     noexcept
-    {
-    }
-
-    template<typename type_ = type,
-        bool = impl::supports_default_construction(
-            static_cast<type_ *>(nullptr))>
-    constexpr
-    type()
-    noexcept(noexcept(T{}))
-        : _val{}
+        : strong_base_(impl::type_bases::no_init<type>{})
     {
     }
 
@@ -113,7 +232,7 @@ public:
         std::initializer_list<U> us
     )
     noexcept(noexcept(T{us}))
-        : _val{us}
+        : strong_base_(impl::type_bases::list_init<type>{}, us)
     {
     }
 
@@ -126,17 +245,19 @@ public:
     template <typename U, typename = std::enable_if_t<std::is_constructible<T, U>::value && !std::is_same<type, std::remove_cv_t<std::remove_reference_t<U>>>::value>>
     constexpr
     explicit
-    type(U&& u) noexcept(std::is_nothrow_constructible<T, U>::value): _val(static_cast<T>(limit(std::forward<U>(u))))
+    type(U&& u) noexcept(std::is_nothrow_constructible<T, U>::value): strong_base_(impl::type_bases::limited_init<type>{}, std::forward<U>(u))
     {}
-    template<typename ... U,
+    // a constructor template that accepts zero arguments would make type non-trivial
+    template<typename U, typename ... Us,
         typename = std::enable_if_t<
-            std::is_constructible<T, U &&...>::value && (sizeof...(U) > 0)>>
+            std::is_constructible<T, U &&, Us &&...>::value>>
     constexpr
     explicit
     type(
-        U &&... u)
-    noexcept(std::is_nothrow_constructible<T, U...>::value)
-        : _val(std::forward<U>(u)...)
+        U && u,
+        Us &&... us)
+    noexcept(std::is_nothrow_constructible<T, U, Us...>::value)
+        : strong_base_(impl::type_bases::direct_init<type>{}, std::forward<U>(u), std::forward<Us>(us)...)
     {}
 
     friend STRONG_CONSTEXPR void swap(type &a, type &b) noexcept(
@@ -179,8 +300,6 @@ public:
     STRONG_NODISCARD
     friend constexpr const T &&value_of(const type &&t) noexcept
     { return std::move(t)._val; }
-
-    T _val;
 };
 
 namespace impl {

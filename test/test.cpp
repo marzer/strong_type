@@ -241,6 +241,72 @@ static_assert(!is_indexable<dchandle, int>{}, "");
 static_assert(!is_range<dchandle>{}, "");
 static_assert(!is_divisible<dchandle>{}, "");
 
+using tchandle = strong::type<int, struct tchandle_tag, strong::trivially_constructible>;
+
+static_assert(!std::numeric_limits<tchandle>::is_specialized, "");
+static_assert(strong::type_is_v<tchandle, strong::trivially_constructible>, "");
+static_assert(!strong::type_is_v<tchandle, strong::default_constructible>, "");
+static_assert(std::is_trivially_default_constructible<tchandle>{},"");
+static_assert(std::is_trivially_copyable<tchandle>{},"");
+static_assert(std::is_standard_layout<tchandle>{},"");
+static_assert(std::is_nothrow_constructible<tchandle, int&&>{},"");
+static_assert(std::is_nothrow_constructible<tchandle, const int&>{},"");
+static_assert(is_nothrow_swappable<tchandle>{},"");
+static_assert(!is_equal_comparable<tchandle>{}, "");
+
+struct tcmember { tchandle handle; int value; };
+static_assert(std::is_trivially_default_constructible<tcmember>{},"");
+
+static_assert(!std::is_trivially_default_constructible<dchandle>{},"");
+static_assert(!std::is_trivially_default_constructible<handle>{},"");
+
+using tcregular = strong::type<int, struct tcregular_, strong::regular, strong::trivially_constructible>;
+static_assert(std::is_trivially_default_constructible<tcregular>{},"");
+static_assert(std::is_standard_layout<tcregular>{},"");
+static_assert(is_equal_comparable<tcregular>{},"");
+
+using tcfirst = strong::type<int, struct tcfirst_, strong::trivially_constructible, strong::regular, strong::ordered>;
+static_assert(std::is_trivially_default_constructible<tcfirst>{},"");
+
+using tcmiddle = strong::type<int, struct tcmiddle_, strong::regular, strong::trivially_constructible, strong::ordered>;
+static_assert(std::is_trivially_default_constructible<tcmiddle>{},"");
+
+using tcstring = strong::type<std::string, struct tcstring_, strong::trivially_constructible>;
+static_assert(!std::is_default_constructible<tcstring>{},"");
+
+using tcdstring = strong::type<std::string, struct tcdstring_, strong::trivially_constructible, strong::default_constructible>;
+static_assert(std::is_default_constructible<tcdstring>{},"");
+static_assert(!std::is_trivially_default_constructible<tcdstring>{},"");
+
+struct no_default { explicit no_default(int); };
+using ndhandle = strong::type<no_default, struct ndhandle_, strong::semiregular, strong::trivially_constructible>;
+static_assert(std::is_constructible<ndhandle, int>{},"");
+
+static_assert(std::is_standard_layout<handle>{},"");
+static_assert(std::is_standard_layout<dchandle>{},"");
+static_assert(std::is_trivially_copyable<handle>{},"");
+static_assert(std::is_trivially_copyable<dchandle>{},"");
+
+struct converts_to_anything { template <typename T> operator T() const; };
+static_assert(!std::is_constructible<handle, converts_to_anything, converts_to_anything>{},"");
+static_assert(!std::is_constructible<dchandle, converts_to_anything, converts_to_anything>{},"");
+
+struct private_default_constructible
+{
+    template <typename T>
+    class modifier : strong::default_constructible::modifier<T> {};
+};
+using pdchandle = strong::type<int, struct pdchandle_tag, private_default_constructible>;
+static_assert(!std::is_default_constructible<pdchandle>{},"");
+
+struct throwing_modifier
+{
+    template <typename T>
+    struct modifier { modifier() {} };
+};
+using tmhandle = strong::type<int, struct tmhandle_tag, throwing_modifier, strong::default_constructible>;
+static_assert(std::is_nothrow_default_constructible<tmhandle>{},"");
+
 using ahandle = strong::type<int, struct ahandle_tag, strong::arithmetic>;
 
 static_assert(std::numeric_limits<ahandle>::is_specialized, "");

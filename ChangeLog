@@ -1,3 +1,10 @@
+        * Added strong::trivially_constructible, which gives the strong type
+          a trivial default constructor.
+
+        * A custom modifier can no longer have a private default constructor
+          with the strong type as a friend. Make the constructor protected
+          instead.
+
 v17 2026-12-17
 
         * Work around bug in MSVC 19.51. Thank you David Hunter for
