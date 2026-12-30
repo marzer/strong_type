@@ -182,6 +182,20 @@ struct has_default_constructible<Base, impl::void_t<decltype(
     impl::supports_default_construction(static_cast<const Base*>(nullptr)))>>
     : std::true_type {};
 
+constexpr bool any_of(std::initializer_list<bool> values)
+{
+    for (bool value : values)
+    {
+        if (value) { return true; }
+    }
+    return false;
+}
+
+// deduction from Type is ambiguous if several modifiers have a default_constructible base
+template <typename Type, typename ... M>
+constexpr bool enables_default_construction
+    = impl::any_of({has_default_constructible<modifier<M, Type>>::value...});
+
 template <typename Base, typename = void>
 struct has_trivially_constructible : std::false_type {};
 
@@ -202,7 +216,7 @@ using type_base = std::conditional_t<
     use_trivial_construction<T, type_bases::uninitialized_base<T, Strong, M...>>::value,
     type_bases::uninitialized_base<T, Strong, M...>,
     std::conditional_t<
-        has_default_constructible<type_bases::uninitialized_base<T, Strong, M...>>::value,
+        enables_default_construction<Strong, M...>,
         type_bases::value_initialized_base<T, Strong, M...>,
         type_bases::explicitly_initialized_base<T, Strong, M...>>>;
 

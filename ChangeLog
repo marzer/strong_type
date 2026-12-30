@@ -5,6 +5,9 @@
           with the strong type as a friend. Make the constructor protected
           instead.
 
+        * Fixed missing default constructor when strong::default_constructible
+          is combined with strong::semiregular or strong::regular.
+
 v17 2026-12-17
 
         * Work around bug in MSVC 19.51. Thank you David Hunter for
