@@ -48,6 +48,7 @@ using conv_to = strong::type<int, struct conv_to_, strong::convertible_to<long, 
 using scale_with = strong::type<int, struct scale_with_, strong::scalable_with<int, long>>;
 
 using range = strong::type<std::vector<int>, struct range_, strong::range, strong::equality>;
+using trivial = strong::type<int, struct trivial_, strong::regular, strong::trivially_constructible>;
 }
 
 TEST_CASE("a strong::type is the same size as its underlying type")
@@ -64,4 +65,5 @@ TEST_CASE("a strong::type is the same size as its underlying type")
     STATIC_REQUIRE(sizeof(conv_to) == sizeof(int));
     STATIC_REQUIRE(sizeof(scale_with) == sizeof(int));
     STATIC_REQUIRE(sizeof(range) == sizeof(std::vector<int>));
+    STATIC_REQUIRE(sizeof(trivial) == sizeof(int));
 }

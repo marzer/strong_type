@@ -352,6 +352,21 @@ define the macro `STRONG_TYPE_IMPORT_STD_LIBRARY=1`.
   Available in `strong_type/ordered_with.hpp`
 
 
+* <A name="trivially_constructible"></A>`strong::trivially_constructible`. Enables a
+  trivial default constructor, which leaves the value uninitialized. Value
+  initialization, as in `T x{}`, sets it to zero. A `struct` with such a member
+  can also be trivially default constructible.
+
+  This requires that the underlying type is
+  [trivially default constructible](https://en.cppreference.com/w/cpp/language/default_constructor).
+  If it is not, the modifier has no effect. Combined with a modifier that enables
+  a default constructor, such as
+  [`strong::default_constructible`](#default_constructible), the trivial
+  constructor is used if the underlying type allows it.
+
+  Available in `strong_type/type.hpp`
+
+
 * <A name="unique"></A>`strong::unique`. Make the type move constructible and move
   assignable but not copy constructible nor copy assignable.
 
